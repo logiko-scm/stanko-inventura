@@ -52,6 +52,7 @@ input,select,textarea{width:100%;background:var(--card);border:1px solid var(--l
 .item.nz .t b{opacity:.75}
 .qn{font-weight:800;font-size:18px;min-width:30px;text-align:right}.qn.z{color:var(--zero)}
 .qe{font-weight:800;font-size:17px;min-width:56px;text-align:right;color:var(--zero)}.qe small{font-size:13px;color:var(--mut);font-weight:600}.qe.ok{color:var(--ok)}.qe.dif{color:var(--warn)}
+.more{margin:0 0 10px}.more summary{cursor:pointer;color:var(--mut);font-size:14px;padding:4px 0}#erSeg button{flex:1 1 30%;font-size:13px}
 .chip{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:10px;white-space:nowrap}
 .chip.ok{background:var(--okbg);color:var(--ok)}.chip.mv{background:var(--bluebg);color:var(--blue)}.chip.ex{background:var(--warnbg);color:var(--warn)}.chip.no{background:var(--failbg);color:var(--fail)}.chip.dm{background:#fde8e1;color:#a63d00}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;z-index:20}.modal.on{display:flex}
@@ -137,7 +138,7 @@ mark{background:#ffe680;color:#1B2A4A;border-radius:2px;padding:0 1px}
 </div></div>
 <div class="modal" id="mMenu"><div class="sheet">
   <h2>Izbornik</h2><p class="mut" id="menuInfo"></p>
-  <p class="mut">Stanko Inventura 1.4 · popis inventara i imovine · Logiko d.o.o.</p>
+  <p class="mut">Stanko Inventura 1.5 · popis inventara i imovine · Logiko d.o.o.</p>
   <button class="b big" id="mWho" style="margin-bottom:8px">Promijeni popisivača</button>
   <button class="b big" id="mChgMode" style="margin-bottom:8px">Promijeni način popisa</button>
   <button class="b big" id="mNew" style="margin-bottom:8px">Učitaj novi popis</button>
@@ -177,6 +178,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
    - šifre bez obzira na crtice, razmake i točke (AL-00017 = al00017)
    - sinonimi iz Excela (fleksa → brusilica)
    - približno traženje kad nema točnih pogodaka (jedno ili dva slova krivo)
+   - osnova riječi (oplata → oplatno, oplate; bušilica → bušilice), niže u poretku
    - poredak: točna šifra, pa riječ koja počinje upitom, pa ostalo */
 (function(g){
   const fold=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/[^a-z0-9]/g,' ');
@@ -191,6 +193,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function synMap(rows){const m={};const add=(a,b)=>{a=fold(a).trim();b=fold(b).trim();if(!a||!b||a===b)return;(m[a]=m[a]||new Set()).add(b)};
     (rows||[]).forEach(r=>{const terms=[r[0],...String(r[1]??'').split(/[,;]/)].map(x=>String(x??'').trim()).filter(Boolean);terms.forEach(a=>terms.forEach(b=>add(a,b)))});
     const o={};Object.keys(m).forEach(k=>o[k]=[...m[k]]);return o}
+  // osnova riječi: bez završnih samoglasnika, najmanje 4 slova (oplata → oplat)
+  const stem=t=>{if(t.length<5||/\d/.test(t))return '';const s=t.replace(/[aeiou]+$/,'');return s.length>=4&&s!==t?s:''};
   function alts(t,syn){const a=[t];if(syn)Object.keys(syn).forEach(k=>{if(k===t||(t.length>=4&&k.startsWith(t)))syn[k].forEach(x=>a.push(x))});return a}
   function find(items,q,o){
     o=o||{};const fields=o.fields,codes=o.codes||(()=>[]),syn=o.syn,pre=o.filter;
@@ -200,6 +204,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       for(const t of toks){let best=0;
         for(const a of alts(t,syn)){
           if(e.text.includes(' '+a))best=Math.max(best,3);else if(e.text.includes(a))best=Math.max(best,1);
+          else if(stem(a)&&e.text.includes(' '+stem(a)))best=Math.max(best,.8);
           else if(/\d/.test(a)&&e.codes.some(c=>c.startsWith(code(a))||c.endsWith(code(a))))best=Math.max(best,3);
           else if(fuzzy&&a.length>=4){const k=a.length>=10?2:1;if(e.words.some(w=>w.length>=3&&(lev(a,w.slice(0,a.length),k)<=k||lev(a,w,k)<=k||swap1(a,w.slice(0,a.length)))))best=Math.max(best,.5)}}
         if(!best)return 0;s+=best}
@@ -211,7 +216,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const out=r.map(x=>x.it);out.fuzzy=fz;out.exact=r.length&&r[0].s>=1000?r[0].it:null;return out}
   // označavanje pogođenih dijelova u nazivu (vraća HTML)
   function hl(text,q,esc,syn){const t=String(text??''),f=fold(t);if(f.length!==t.length)return esc(t);
-    const toks=fold(q).split(' ').filter(Boolean).flatMap(x=>alts(x,syn)).filter(x=>x.length>=2);const m=new Array(t.length).fill(false);
+    const toks=fold(q).split(' ').filter(Boolean).flatMap(x=>alts(x,syn)).flatMap(x=>[x,stem(x)]).filter(x=>x.length>=2);const m=new Array(t.length).fill(false);
     toks.forEach(a=>{let i=f.indexOf(a);while(i>=0){for(let j=i;j<i+a.length;j++)m[j]=true;i=f.indexOf(a,i+1)}});
     let h='',on=false;for(let i=0;i<t.length;i++){if(m[i]&&!on){h+='<mark>';on=true}if(!m[i]&&on){h+='</mark>';on=false}h+=esc(t[i])}return h+(on?'</mark>':'')}
   g.StankoSearch={find,hl,synMap,fold,code};
@@ -222,7 +227,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LS='logiko-popis-v1';
-const blank=()=>({items:[],locs:[],cols:[],file:'',who:'',mode:'',cur:'',counts:{},extras:[],xlocs:[],closed:{},rev:{},expUsed:false});
+const blank=()=>({items:[],locs:[],cols:[],file:'',who:'',mode:'',cur:'',counts:{},extras:[],errs:[],xlocs:[],closed:{},rev:{},expUsed:false});
 let S=blank(), showExp=false, flt='all', item=null, stSel='Ispravno';
 // Pohrana u IndexedDB (stotine MB) umjesto localStorage (oko 5 MB, dijeli se s cikličkom inventurom).
 const DB=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('stanko',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
@@ -271,21 +276,21 @@ function load(wb,name){
   const head=aoa[0].map(h=>String(h).trim()), H=head.map(norm);
   const f=(...ks)=>{const skip=Array.isArray(ks[ks.length-1])?ks.pop():[];for(const k of ks){const i=H.findIndex((h,j)=>!skip.includes(j)&&h.includes(k));if(i>=0)return i}return -1};
   const old=f('stariinventarni','stariinv','starabroj','starioznaka','stari');
-  const c={old,id:f('inventarnibroj','invbroj','inventurnibroj','inventarni','sifra',[old]),n:f('naziv','opis'),loc:f('lokacija','prostorija'),v:f('vrstaevidencije','evidencija'),q:f('kolicina'),ser:f('serijski'),bar:f('barkod','ean')};
+  const c={old,id:f('inventarnibroj','invbroj','inventurnibroj','inventarni','sifra',[old]),n:f('naziv','opis'),loc:f('lokacija','prostorija'),v:f('vrstaevidencije','evidencija'),q:f('kolicina'),ser:f('serijski'),bar:f('barkod','ean'),zad:f('zaduzen','korisnik')};
   if(c.id<0||c.n<0)throw new Error('Nedostaje stupac „Inventarni broj" ili „Naziv".');
   const used=new Set(Object.values(c).filter(i=>i>=0)), extra=head.map((h,i)=>i).filter(i=>!used.has(i));
   const items=[],seen=new Set();let dup=0;
   for(const r of aoa.slice(1)){
     const id=String(r[c.id]??'').trim();if(!id)continue;if(seen.has(id)){dup++;continue}seen.add(id);
     const kol=c.v>=0&&/kol/.test(norm(r[c.v])), qv=c.q>=0?num(r[c.q]):NaN;
-    items.push({id,n:String(r[c.n]??'').trim(),loc:c.loc>=0?String(r[c.loc]??'').trim():'',kol,q:isNaN(qv)?(kol?null:1):qv,ser:c.ser>=0?String(r[c.ser]??'').trim():'',bar:c.bar>=0?String(r[c.bar]??'').trim():'',old:c.old>=0?String(r[c.old]??'').trim():'',x:extra.map(i=>r[i])});
+    items.push({id,n:String(r[c.n]??'').trim(),loc:c.loc>=0?String(r[c.loc]??'').trim():'',kol,q:isNaN(qv)?(kol?null:1):qv,ser:c.ser>=0?String(r[c.ser]??'').trim():'',bar:c.bar>=0?String(r[c.bar]??'').trim():'',old:c.old>=0?String(r[c.old]??'').trim():'',zad:c.zad>=0?String(r[c.zad]??'').trim():'',x:extra.map(i=>r[i])});
   }
   if(!items.length)throw new Error('Popis je prazan.');
   if(items.length>20000)throw new Error('Popis ima '+items.length.toLocaleString('hr')+' predmeta. Aplikacija je namijenjena popisima do oko 20.000 predmeta; podijelite datoteku po lokacijama ili vrstama.');
   const ls=wb.SheetNames.find(n=>norm(n)==='lokacije');let locs=[];
   if(ls){locs=[...new Set(XLSX.utils.sheet_to_json(wb.Sheets[ls],{header:1,defval:''}).slice(1).map(r=>String(r[0]).trim()).filter(Boolean))]}
   const ss=wb.SheetNames.find(n=>norm(n)==='sinonimi');const syn=ss?StankoSearch.synMap(XLSX.utils.sheet_to_json(wb.Sheets[ss],{header:1,defval:''}).slice(1)):null;
-  S=Object.assign(blank(),{who:S.who,items,locs,syn,cols:{head,extra:extra.map(i=>head[i]),hasQ:c.q>=0,hasLoc:c.loc>=0},file:name});
+  S=Object.assign(blank(),{who:S.who,items,locs,syn,cols:{head,extra:extra.map(i=>head[i]),hasQ:c.q>=0,hasLoc:c.loc>=0,hasZad:c.zad>=0},file:name});
   save();
   const unk=locs.length?items.filter(i=>i.loc&&!locs.includes(i.loc)).length:0;
   toast('Učitano '+items.length.toLocaleString('hr')+' predmeta'+(dup?' · '+dup+' duplih preskočeno':''));
@@ -300,6 +305,7 @@ $('demo').onclick=()=>{
   ['S-0031','Stolica za posjetitelje','Ured 12','količinski',6,'','0291'],['S-0044','Koš za smeće','Ured 12','količinski',3,'','0291'],
   ['100877','Printer HP LaserJet M404','Ured 14','komadno',1,'PHB3K21','0222'],['100878','Klima uređaj Daikin','Ured 14','komadno',1,'','0223'],['S-0052','Stolica uredska','Ured 14','količinski',4,'','0291'],
   ['200101','Bušilica Hilti TE 30','Pogon 1','komadno',1,'','0231'],['200102','Kutna brusilica Bosch','Pogon 1','komadno',1,'','0231'],['200340','Viličar Linde E20','Skladište','komadno',1,'','0232']];
+  const Z={'100512':'Ana Horvat','100513':'Ana Horvat','100877':'Marko Babić','200101':'Ivan Kovač','200102':'Ivan Kovač','200340':'Josip Marić'};P.forEach((r,n)=>r.push(n?Z[r[0]]||'':'Zadužena osoba'));
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(P),'Predmeti');
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Lokacija'],['Ured 12'],['Ured 14'],['Pogon 1'],['Skladište']]),'Lokacije');
   load(wb,'Demo popis');
@@ -323,11 +329,12 @@ function qcell(i){const c=cnt(i),done=!!S.counts[i.id];const shown=!isKol(i)&&do
   const q=i.q;const cls=!done?'':q==null?'':c===q?'ok':'dif';return `<span class="qe ${cls}">${shown}<small> / ${q==null?'–':fq(q)}</small></span>`}
 function chips(i){const k=S.counts[i.id];let h='';
   if(k&&k.st&&k.st!=='Ispravno')h+=`<span class="chip dm">${esc(k.st.toLowerCase())}</span>`;
+  if(S.errs.some(e=>e.id===i.id))h+=`<span class="chip dm">prijava</span>`;
   if(showExp&&k&&i.q!=null&&k.c>i.q)h+=`<span class="chip ex">višak +${fq(k.c-i.q)}</span>`;
   return h}
-function row(i,sub='',q=''){const k=S.counts[i.id],H=t=>q?StankoSearch.hl(t,q,esc,S.syn):esc(t);return `<div class="item ${k?'':'nz'}" data-id="${esc(i.id)}"><div class="t"><b>${H(i.n||i.id)}</b><span>${H(i.id)}${i.old?' · stari br. '+H(i.old):''}${q&&i.ser?' · ser. '+H(i.ser):''}${isKol(i)?' · količinski':''}${sub}</span></div>${chips(i)}${qcell(i)}</div>`}
+function row(i,sub='',q=''){const k=S.counts[i.id],H=t=>q?StankoSearch.hl(t,q,esc,S.syn):esc(t);return `<div class="item ${k?'':'nz'}" data-id="${esc(i.id)}"><div class="t"><b>${H(i.n||i.id)}</b><span>${H(i.id)}${i.old?' · stari br. '+H(i.old):''}${q&&i.ser?' · ser. '+H(i.ser):''}${isKol(i)?' · količinski':''}${k&&k.ml?' · '+esc(k.ml):''}${(k&&k.zad||i.zad)?' · '+H(k&&k.zad||i.zad):''}${sub}</span></div>${chips(i)}${qcell(i)}</div>`}
 const exRow=e=>`<div class="item"><div class="t"><b>${esc(e.n||'Nepoznat predmet')}</b><span>${esc(e.id||'bez broja')}${e.c!=null?' · '+fq(e.c)+' kom':''}</span></div><span class="chip ex">višak</span></div>`;
-const SF={fields:i=>[i.n,i.id,i.ser,i.old||''],codes:i=>[i.id,i.ser,i.bar,i.old],name:i=>i.n};
+const SF={fields:i=>[i.n,i.id,i.ser,i.old||'',i.zad||''],codes:i=>[i.id,i.ser,i.bar,i.old],name:i=>i.n};
 function search(q){return StankoSearch.find(S.items,q,Object.assign({syn:S.syn},SF))}
 const fzNote=r=>r&&r.fuzzy?'<p class="fz">Nema točnog pogotka – prikazani su slični nazivi.</p>':'';
 
@@ -396,16 +403,22 @@ function openItem(i){
   if(!i)return;item=i;const k=S.counts[i.id]||{};stSel=k.st||'Ispravno';
   const here=S.mode==='loc'?S.cur:null, mv=here&&i.loc!==here;
   const rv=showExp||S.rev[i.id];
-  $('itemIn').innerHTML=`<h2>${esc(i.n||i.id)}</h2><div class="kv">Inv. br. ${esc(i.id)}${i.ser?' · serijski '+esc(i.ser):''} · ${isKol(i)?'sitni inventar, količinski':'komadno'}${!here&&i.loc&&showExp?' · evidencija: '+esc(i.loc):''}</div>`+
+  $('itemIn').innerHTML=`<h2>${esc(i.n||i.id)}</h2><div class="kv">Inv. br. ${esc(i.id)}${i.ser?' · serijski '+esc(i.ser):''} · ${isKol(i)?'sitni inventar, količinski':'komadno'}${!here&&i.loc&&showExp?' · evidencija: '+esc(i.loc):''}${i.zad?' · zadužen/a: '+esc(i.zad):''}</div>`+
    (mv?`<div class="msg bl">Prema evidenciji je na lokaciji <b>${esc(i.loc||'–')}</b>. Spremanjem se bilježi da je pronađen ovdje (<b>${esc(here.startsWith(XP)?here.slice(XP.length):here)}</b>) kao <b>premješten</b>.</div>`:'')+
    (k.ts?`<div class="msg warn">Već popisano${isKol(i)?': '+fq(k.c)+' kom':''}${k.at&&k.at!==here&&S.mode==='loc'?' na lokaciji '+esc(k.at):''}. Spremanjem upisujete novo.</div>`:'')+
    (isKol(i)?`<div class="mut">Pronađena količina</div><div class="qty"><button class="b" id="qm">−</button><input id="qv" inputmode="decimal" value="${k.ts?fq(k.c):''}" placeholder="0" autocomplete="off"><button class="b" id="qp">+</button></div>`+
      (i.q==null?'':`<div class="reveal" id="rv">${rv?`<span>Prema evidenciji: <b>${fq(i.q)} kom</b></span>`:`<span>Količina iz evidencije je skrivena.</span><button id="rvBtn">Otkrij</button>`}</div>`):'')+
    `<div class="mut">Stanje <span style="font-size:11.5px">(neobavezno)</span></div><div class="seg" id="stSeg">${['Ispravno','Oštećeno','Za otpis'].map(s=>`<button data-s="${s}" class="${s===stSel?'on':''}">${s}</button>`).join('')}</div>
-   <input id="nt" placeholder="Napomena (neobavezno)" value="${esc(k.note||'')}" style="margin-bottom:10px">
+   <input id="nt" placeholder="Napomena (neobavezno)" value="${esc(k.note||'')}" style="margin-bottom:8px">
+   <details class="more" ${k.ml||k.zad?'open':''}><summary>Mikrolokacija, zadužena osoba</summary>
+   <input id="ml" placeholder="Mikrolokacija, npr. u kontejneru, ormar 3" value="${esc(k.ml||'')}" style="margin:8px 0">
+   <input id="zd" placeholder="Zadužena osoba" value="${esc(k.zad||i.zad||'')}" style="margin-bottom:4px">
+   ${i.zad?`<div class="mut" style="font-size:12px">Prema evidenciji: ${esc(i.zad)}. Ispravite ako je predmet kod nekog drugog.</div>`:''}</details>
    <button class="b pri big" id="sv">${isKol(i)?'Spremi':'Pronađeno · spremi'}</button>
-   <div class="nav"><button class="b" data-close>Zatvori</button>${k.ts?'<button class="b" id="un" style="color:var(--fail)">Poništi</button>':''}</div>`;
+   <div class="nav"><button class="b" data-close>Zatvori</button><button class="b" id="er">Prijavi grešku</button>${k.ts?'<button class="b" id="un" style="color:var(--fail)">Poništi</button>':''}</div>
+   <div id="erBox"></div>`;
   $('mItem').classList.add('on');
+  $('er').onclick=()=>openErr(i);
   if(isKol(i)){const st=n=>{const v=num($('qv').value);$('qv').value=fq(Math.max(0,(isNaN(v)?0:v)+n))};$('qm').onclick=()=>st(-1);$('qp').onclick=()=>st(1);setTimeout(()=>{$('qv').focus();$('qv').select()},50);$('qv').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();saveItem()}}}
   if($('rvBtn'))$('rvBtn').onclick=()=>{S.rev[i.id]=1;save();$('rv').innerHTML=`<span>Prema evidenciji: <b>${fq(i.q)} kom</b></span>`};
   $('stSeg').onclick=e=>{const s=e.target.dataset.s;if(!s)return;stSel=s;[...$('stSeg').children].forEach(b=>b.classList.toggle('on',b===e.target))};
@@ -414,20 +427,32 @@ function openItem(i){
 }
 function saveItem(){const i=item;let c=1;
   if(isKol(i)){c=num($('qv').value);if(isNaN(c)||c<0){toast('Upišite količinu (0 ili više)');$('qv').focus();return}}
-  S.counts[i.id]={c,st:stSel,note:$('nt').value.trim(),at:S.mode==='loc'?S.cur:'',ts:new Date().toISOString(),who:S.who};save();
+  const zd=$('zd').value.trim();
+  S.counts[i.id]={c,st:stSel,note:$('nt').value.trim(),ml:$('ml').value.trim(),zad:zd&&zd!==i.zad?zd:'',at:S.mode==='loc'?S.cur:'',ts:new Date().toISOString(),who:S.who};save();
   $('mItem').classList.remove('on');render();toast(S.mode==='loc'&&i.loc!==S.cur?'Spremljeno kao premješteno':'Spremljeno');
   const q=$(S.mode==='loc'?'q1':'q2');if(q&&matchMedia('(pointer:fine)').matches)q.focus();
 }
+const ERT=['Krivi naziv','Krivi inventarni broj','Krivi serijski broj','Duplikat','Ostalo'];
+function openErr(i){const box=$('erBox');
+  box.innerHTML=`<div class="card" style="margin-top:10px"><b>Prijava greške u evidenciji</b><p class="mut" style="margin:4px 0 8px">Ide voditelju popisa u izvozu (list „Prijave grešaka"). Ne mijenja popis.</p>
+  <div class="seg" id="erSeg" style="flex-wrap:wrap">${ERT.map((t,n)=>`<button data-t="${t}" class="${n?'':'on'}">${t}</button>`).join('')}</div>
+  <input id="erD" placeholder="Opis, npr. ispravan naziv ili broj s naljepnice" style="margin-bottom:8px">
+  <button class="b pri" id="erOk" style="width:100%">Spremi prijavu</button></div>`;
+  let t=ERT[0];$('erSeg').onclick=e=>{if(!e.target.dataset.t)return;t=e.target.dataset.t;[...$('erSeg').children].forEach(b=>b.classList.toggle('on',b===e.target))};
+  $('erOk').onclick=()=>{const d=$('erD').value.trim();if(!d&&t==='Ostalo'){toast('Upišite opis');$('erD').focus();return}
+    S.errs.push({id:i.id,n:i.n,t,d,at:S.mode==='loc'?S.cur:'',who:S.who,ts:new Date().toISOString()});save();box.innerHTML='<div class="msg ok" style="margin-top:10px">Prijava spremljena. Predmet još popišite gumbom gore ako ste ga pronašli.</div>';render()};
+  box.scrollIntoView({behavior:'smooth',block:'nearest'});setTimeout(()=>$('erD').focus(),50)}
 function openNew(code){
   $('itemIn').innerHTML=`<h2>Nema u popisu</h2><div class="kv">„${esc(code)}" ne postoji u učitanom popisu.</div>
   <div class="msg warn">Bilježi se kao <b>višak</b>${S.mode==='loc'?' na lokaciji '+esc(S.cur.startsWith(XP)?S.cur.slice(XP.length):S.cur):''}. Voditelj popisa ga kasnije provjeri.</div>
   <input id="nId" placeholder="Inventarni broj (ako postoji)" value="${/^[\w\-./]+$/.test(code)?esc(code):''}" style="margin-bottom:8px">
   <input id="nN" placeholder="Što je to? npr. Uredska lampa" value="${/^[\w\-./]+$/.test(code)?'':esc(code)}" style="margin-bottom:8px">
   <input id="nQ" inputmode="decimal" placeholder="Količina (zadano 1)" style="margin-bottom:8px">
+  <input id="nM" placeholder="Mikrolokacija (neobavezno), npr. u kontejneru" style="margin-bottom:8px">
   <input id="nT" placeholder="Napomena (neobavezno)" style="margin-bottom:10px">
   <button class="b pri big" id="nOk">Zabilježi višak</button><div class="nav"><button class="b" data-close>Krivo skenirano, zatvori</button></div>`;
   $('mItem').classList.add('on');setTimeout(()=>$('nN').focus(),50);
-  $('nOk').onclick=()=>{const q=num($('nQ').value);S.extras.push({id:$('nId').value.trim(),n:$('nN').value.trim(),c:isNaN(q)?1:q,note:$('nT').value.trim(),at:S.mode==='loc'?S.cur:'',ts:new Date().toISOString(),who:S.who});save();$('mItem').classList.remove('on');render();toast('Zabilježeno kao višak')};
+  $('nOk').onclick=()=>{const q=num($('nQ').value);S.extras.push({id:$('nId').value.trim(),n:$('nN').value.trim(),c:isNaN(q)?1:q,note:$('nT').value.trim(),ml:$('nM').value.trim(),at:S.mode==='loc'?S.cur:'',ts:new Date().toISOString(),who:S.who});save();$('mItem').classList.remove('on');render();toast('Zabilježeno kao višak')};
 }
 
 // ---------- kamera ----------
@@ -456,7 +481,7 @@ function stats(){const nf=S.items.filter(i=>!S.counts[i.id]).length,mv=S.items.f
   return {dn:S.items.length-nf,nf,mv,dq,ex:S.extras.length}}
 $('hRep').onclick=()=>{
   const st=stats();
-  $('rInfo').textContent=`${S.file} · ${S.items.length} predmeta · ${S.mode==='loc'?'sa lokacijama':'bez lokacija'} · popisivač: ${S.who||'–'}`;
+  $('rInfo').textContent=`${S.file} · ${S.items.length} predmeta · ${S.mode==='loc'?'sa lokacijama':'bez lokacija'} · popisivač: ${S.who||'–'}${S.errs.length?' · prijava grešaka: '+S.errs.length:''}`;
   $('kpi').innerHTML=`<div><b style="color:var(--ok)">${st.dn}</b><span>popisano</span></div>`+(S.mode==='loc'?`<div><b style="color:var(--blue)">${st.mv}</b><span>premješteno</span></div>`:`<div><b style="color:var(--warn)">${st.dq}</b><span>razl. količine</span></div>`)+`<div><b style="color:var(--warn)">${st.ex}</b><span>višak</span></div><div><b style="color:var(--fail)">${st.nf}</b><span>nije popisano</span></div>`;
   $('rTbl').innerHTML=S.mode==='loc'?'<table><tr><th>Lokacija</th><th>Evid.</th><th>Popis.</th><th>Nedost.</th></tr>'+[...S.locs,...S.xlocs.map(x=>XP+x)].map(l=>{const e=S.items.filter(i=>i.loc===l).length,p=S.items.filter(i=>where(i)===l).length;return `<tr><td>${esc(l)}${S.closed[l]?' <span class="chip ok">✓</span>':''}</td><td>${e}</td><td>${p}</td><td>${S.closed[l]?S.items.filter(i=>i.loc===l&&!S.counts[i.id]).length:'–'}</td></tr>`}).join('')+'</table><p class="mut" style="margin:6px 0 0">„Nedostaje" se računa kad je lokacija označena kao popisana.</p>'
    :'<table><tr><th>Razlike</th><th>Evid.</th><th>Popis.</th></tr>'+S.items.filter(i=>!S.counts[i.id]||(i.q!=null&&S.counts[i.id].c!==i.q)).slice(0,100).map(i=>`<tr><td>${esc(i.n||i.id)}<br><span class="mut">${esc(i.id)}</span></td><td>${i.q==null?'–':fq(i.q)}</td><td>${S.counts[i.id]?fq(S.counts[i.id].c):'–'}</td></tr>`).join('')+'</table>';
@@ -467,15 +492,17 @@ const tsf=t=>{if(!t)return '';const d=new Date(t),z=n=>String(n).padStart(2,'0')
 $('xlsx').onclick=()=>{
   const L=S.mode==='loc',wb=XLSX.utils.book_new();
   const add=(n,rows,w)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=w.map(x=>({wch:x}));XLSX.utils.book_append_sheet(wb,ws,n)};
-  const head=['Inventarni broj','Naziv','Lokacija (evidencija)','Vrsta evidencije','Količina (evidencija)','Serijski broj','Bar kod',...S.cols.extra,...(L?['Pronađena lokacija']:[]),'Status','Pronađena količina','Razlika količine','Stanje','Napomena','Evidencija otkrivena','Popisivač','Vrijeme'];
-  const rows=S.items.map(i=>{const k=S.counts[i.id],c=k?k.c:0;return [i.id,i.n,i.loc,isKol(i)?'količinski':'komadno',i.q??'',i.ser,i.bar,...i.x,...(L?[k?(k.at.startsWith(XP)?k.at:k.at):'']:[]),status(i),k?c:0,i.q==null?'':c-i.q,k?k.st:'',k?k.note:'',S.rev[i.id]?'DA':'',k?k.who:'',k?tsf(k.ts):'']});
-  const exr=S.extras.map(e=>[e.id,e.n,'','','','','',...S.cols.extra.map(()=>''),...(L?[e.at]:[]),'VIŠAK',e.c,'','',e.note,'',e.who,tsf(e.ts)]);
-  add('Popis',[head,...rows,...exr],[16,34,18,12,10,14,14,...S.cols.extra.map(()=>12),...(L?[22]:[]),16,10,10,11,24,10,16,19]);
+  const head=['Inventarni broj','Naziv','Lokacija (evidencija)','Vrsta evidencije','Količina (evidencija)','Serijski broj','Bar kod','Stari inventarni broj','Zadužena osoba (evidencija)',...S.cols.extra,...(L?['Pronađena lokacija']:[]),'Status','Pronađena količina','Razlika količine','Stanje','Napomena','Mikrolokacija','Zadužena osoba (utvrđeno)','Prijava greške','Evidencija otkrivena','Popisivač','Vrijeme'];
+  const errOf=id=>S.errs.filter(e=>e.id===id).map(e=>e.t+(e.d?': '+e.d:'')).join(' | ');
+  const rows=S.items.map(i=>{const k=S.counts[i.id],c=k?k.c:0;return [i.id,i.n,i.loc,isKol(i)?'količinski':'komadno',i.q??'',i.ser,i.bar,i.old||'',i.zad||'',...i.x,...(L?[k?k.at:'']:[]),status(i),k?c:0,i.q==null?'':c-i.q,k?k.st:'',k?k.note:'',k?k.ml||'':'',k?(k.zad||i.zad||''):'',errOf(i.id),S.rev[i.id]?'DA':'',k?k.who:'',k?tsf(k.ts):'']});
+  const exr=S.extras.map(e=>[e.id,e.n,'','','','','','','',...S.cols.extra.map(()=>''),...(L?[e.at]:[]),'VIŠAK',e.c,'','',e.note,e.ml||'','','','',e.who,tsf(e.ts)]);
+  add('Popis',[head,...rows,...exr],[16,34,18,12,10,14,14,14,18,...S.cols.extra.map(()=>12),...(L?[22]:[]),16,10,10,11,24,18,18,28,10,16,19]);
   if(L)add('Sažetak po lokacijama',[['Lokacija','Evidencija','Popisano','Nije pronađeno','Premješteno ovdje','Višak','Zaključena'],...[...S.locs,...S.xlocs.map(x=>XP+x)].map(l=>[l,S.items.filter(i=>i.loc===l).length,S.items.filter(i=>where(i)===l).length,S.items.filter(i=>i.loc===l&&!S.counts[i.id]).length,S.items.filter(i=>where(i)===l&&i.loc!==l).length,S.extras.filter(e=>e.at===l).length,S.closed[l]?'DA':'NE'])],[30,11,10,14,16,8,10]);
-  const R=[['Inventarni broj','Naziv','Lokacija (evidencija)',...(L?['Pronađena lokacija']:[]),'Status','Količina (evidencija)','Pronađena količina','Razlika','Stanje','Napomena']];
-  S.items.forEach(i=>{const k=S.counts[i.id],s=status(i),d=i.q!=null?(k?k.c:0)-i.q:'';if(s==='PRONAĐENO'&&!d&&(!k||k.st==='Ispravno'))return;R.push([i.id,i.n,i.loc,...(L?[k?k.at:'']:[]),s,i.q??'',k?k.c:0,d,k?k.st:'',k?k.note:''])});
-  S.extras.forEach(e=>R.push([e.id,e.n,'',...(L?[e.at]:[]),'VIŠAK','',e.c,'','',e.note]));
-  add('Razlike',R,[16,34,18,...(L?[22]:[]),16,12,12,9,11,24]);
+  const R=[['Inventarni broj','Naziv','Lokacija (evidencija)',...(L?['Pronađena lokacija']:[]),'Status','Količina (evidencija)','Pronađena količina','Razlika','Stanje','Napomena','Zadužena osoba (utvrđeno)','Prijava greške']];
+  S.items.forEach(i=>{const k=S.counts[i.id],s=status(i),d=i.q!=null?(k?k.c:0)-i.q:'';const er=errOf(i.id);if(s==='PRONAĐENO'&&!d&&(!k||k.st==='Ispravno')&&!(k&&k.zad)&&!er)return;R.push([i.id,i.n,i.loc,...(L?[k?k.at:'']:[]),s,i.q??'',k?k.c:0,d,k?k.st:'',k?k.note:'',k&&k.zad?k.zad:'',er])});
+  S.extras.forEach(e=>R.push([e.id,e.n,'',...(L?[e.at]:[]),'VIŠAK','',e.c,'','',e.note,'','']));
+  add('Razlike',R,[16,34,18,...(L?[22]:[]),16,12,12,9,11,24,18,28]);
+  add('Prijave grešaka',[['Inventarni broj','Naziv','Vrsta greške','Opis',...(L?['Lokacija popisa']:[]),'Popisivač','Vrijeme'],...S.errs.map(e=>[e.id,e.n,e.t,e.d,...(L?[e.at]:[]),e.who,tsf(e.ts)])],[16,34,18,40,...(L?[22]:[]),16,19]);
   add('Info',[['Stanko Inventura – popis inventara i imovine'],['Datoteka',S.file],['Način',L?'sa lokacijama':'bez lokacija'],['Popisivač',S.who],['Izvezeno',new Date().toLocaleString('hr')],['Prikaz evidencije uključivan',S.expUsed?'DA':'NE']],[30,40]);
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})],{type:'application/octet-stream'}));
   a.download='popis-imovine-'+(S.who||'').toLowerCase().replace(/[^a-z0-9]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.xlsx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
